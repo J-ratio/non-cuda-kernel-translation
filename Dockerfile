@@ -69,6 +69,17 @@ RUN curl -fL "https://github.com/SunshineStream/Sunshine/releases/download/${SUN
     rm -f /tmp/sunshine.deb && \
     rm -rf /var/lib/apt/lists/*
 
+# Install Firefox from Mozilla official APT repo (real .deb — Ubuntu 24.04 default package is a Snap stub)
+RUN install -d -m 0755 /etc/apt/keyrings && \
+    curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/packages.mozilla.org.asc && \
+    echo "deb [signed-by=/etc/apt/keyrings/packages.mozilla.org.asc] https://packages.mozilla.org/apt mozilla main" \
+      > /etc/apt/sources.list.d/mozilla.list && \
+    printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' \
+      > /etc/apt/preferences.d/mozilla && \
+    apt-get update && \
+    apt-get install -y --allow-downgrades --no-install-recommends firefox && \
+    rm -rf /var/lib/apt/lists/*
+
 # Install NetBird CLI/daemon (official repo)
 RUN curl -sSL https://pkgs.netbird.io/debian/public.key | gpg --dearmor -o /usr/share/keyrings/netbird-archive-keyring.gpg && \
     echo 'deb [signed-by=/usr/share/keyrings/netbird-archive-keyring.gpg] https://pkgs.netbird.io/debian stable main' \
@@ -88,6 +99,10 @@ RUN id -u ubuntu >/dev/null 2>&1 && userdel -r ubuntu || true && \
     echo "${DEV_USER} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/${DEV_USER}" && \
     chmod 0440 "/etc/sudoers.d/${DEV_USER}" && \
     mkdir -p /opt/local-data && chown -R "${DEV_USER}:${DEV_USER}" /opt/local-data
+
+# Install Google Antigravity CLI (agy) for dev user & symlink globally
+RUN su - "${DEV_USER}" -c "curl -fsSL https://antigravity.google/cli/install.sh | bash" && \
+    ln -sf "/home/${DEV_USER}/.local/bin/agy" /usr/local/bin/agy
 
 # Pre-configure KDE Plasma for low-latency remote desktop (disable screen lock, sleep, heavy compositor)
 RUN mkdir -p "/home/${DEV_USER}/.config" && \
