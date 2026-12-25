@@ -18,7 +18,7 @@ mkdir -p \
   "${WORKSPACE}/.workstation/archives"
 
 chmod 1777 /tmp/.X11-unix
-chown -R "${DEV_USER}:${DEV_USER}" "/tmp/runtime-${DEV_USER}" "${DEV_HOME}/.config" "${DEV_HOME}/.local"
+chown -R "${DEV_USER}:${DEV_USER}" "/tmp/runtime-${DEV_USER}" "${DEV_HOME}/.config" "${DEV_HOME}/.local" /var/log/kde /var/log/sunshine
 chmod 700 "/tmp/runtime-${DEV_USER}"
 
 echo "[boot] Checking /workspace filesystem:"
@@ -27,14 +27,22 @@ df -T "${WORKSPACE}" | tail -n 1 || true
 # ---------------------------------------------------------------------------
 # 1. SSHD (inject RunPod PUBLIC_KEY if provided)
 # ---------------------------------------------------------------------------
+mkdir -p /root/.ssh "${DEV_HOME}/.ssh"
+chmod 700 /root/.ssh "${DEV_HOME}/.ssh"
 if [ -n "${PUBLIC_KEY:-}" ]; then
-  mkdir -p /root/.ssh "${DEV_HOME}/.ssh"
-  chmod 700 /root/.ssh "${DEV_HOME}/.ssh"
-  grep -qxF "${PUBLIC_KEY}" /root/.ssh/authorized_keys 2>/dev/null || echo "${PUBLIC_KEY}" >> /root/.ssh/authorized_keys
-  grep -qxF "${PUBLIC_KEY}" "${DEV_HOME}/.ssh/authorized_keys" 2>/dev/null || echo "${PUBLIC_KEY}" >> "${DEV_HOME}/.ssh/authorized_keys"
-  chmod 600 /root/.ssh/authorized_keys "${DEV_HOME}/.ssh/authorized_keys"
-  chown -R "${DEV_USER}:${DEV_USER}" "${DEV_HOME}/.ssh"
+  printf '%s\n' "${PUBLIC_KEY}" >> /root/.ssh/authorized_keys
+  printf '%s\n' "${PUBLIC_KEY}" >> "${DEV_HOME}/.ssh/authorized_keys"
 fi
+if [ -f "${WORKSPACE}/.ssh/authorized_keys" ]; then
+  cat "${WORKSPACE}/.ssh/authorized_keys" >> /root/.ssh/authorized_keys
+  cat "${WORKSPACE}/.ssh/authorized_keys" >> "${DEV_HOME}/.ssh/authorized_keys"
+fi
+if [ -f /root/.ssh/authorized_keys ]; then
+  sort -u -o /root/.ssh/authorized_keys /root/.ssh/authorized_keys
+  sort -u -o "${DEV_HOME}/.ssh/authorized_keys" "${DEV_HOME}/.ssh/authorized_keys"
+  chmod 600 /root/.ssh/authorized_keys "${DEV_HOME}/.ssh/authorized_keys"
+fi
+chown -R "${DEV_USER}:${DEV_USER}" "${DEV_HOME}/.ssh"
 /usr/sbin/sshd
 
 # ---------------------------------------------------------------------------
