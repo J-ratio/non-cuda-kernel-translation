@@ -30,8 +30,8 @@ RUN dpkg --add-architecture i386 && \
       # Non-CUDA GPU compute & shader toolchain (Vulkan, SPIR-V, GLSL, OpenCL)
       vulkan-tools libvulkan-dev glslang-tools spirv-tools \
       ocl-icd-opencl-dev opencl-headers clinfo mesa-utils \
-      # Xorg & headless display utilities (NVIDIA DDX is bind-mounted by RunPod host)
-      xserver-xorg-core x11-xserver-utils x11-utils xauth xdotool dbus-x11 \
+      # Xorg & headless display utilities (native NVIDIA Xorg + Xvfb/VirtualGL universal fallback)
+      xserver-xorg-core xserver-xorg-video-dummy xvfb x11-xserver-utils x11-utils xauth xdotool dbus-x11 \
       # Lightweight KDE Plasma X11 desktop (no Akonadi/PIM/office bloat)
       plasma-desktop kwin-x11 konsole dolphin plasma-pa systemsettings \
       breeze breeze-icon-theme fonts-noto-core fonts-dejavu-core \
@@ -45,6 +45,15 @@ RUN dpkg --add-architecture i386 && \
       libxtst6 libxtst6:i386 libxrandr2:i386 libxi6:i386 libxinerama1:i386 \
       libgtk2.0-0t64:i386 libnss3 libasound2-plugins libasound2-plugins:i386 && \
     rm -rf /var/lib/apt/lists/*
+
+# Install VirtualGL (GPU-accelerated OpenGL via NVIDIA EGL when host lacks nvidia_drv.so)
+RUN VGL_URL=$(curl -sL https://api.github.com/repos/VirtualGL/virtualgl/releases/latest | python3 -c "import sys,json; print(next(a['browser_download_url'] for a in json.load(sys.stdin)['assets'] if a['name'].startswith('virtualgl_') and a['name'].endswith('_amd64.deb')))") && \
+    curl -fL "${VGL_URL}" -o /tmp/vgl.deb && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends /tmp/vgl.deb && \
+    rm -f /tmp/vgl.deb && \
+    rm -rf /var/lib/apt/lists/* && \
+    echo 'export PATH=/usr/local/cuda/bin:$PATH' > /etc/profile.d/cuda.sh
 
 # Install Steam (official .deb)
 RUN curl -fL https://cdn.akamai.steamstatic.com/client/installer/steam.deb -o /tmp/steam.deb && \

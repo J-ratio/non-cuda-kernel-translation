@@ -90,34 +90,31 @@ done
 echo "[boot] Pod NetBird IP: ${POD_NB_IP:-<not connected yet — run netbird up>}"
 
 # ---------------------------------------------------------------------------
-# 3. Headless Native NVIDIA Xorg on :0 (auto-detect PCI BusID on migration)
+# 3. Headless Display Server on :0 (Native NVIDIA Xorg, with Xvfb+VirtualGL fallback)
 # ---------------------------------------------------------------------------
-RAW_BUS=$(nvidia-smi --query-gpu=pci.bus_id --format=csv,noheader | head -n1 | tr -d ' ')
-BUS_DEC=$(python3 -c "raw='${RAW_BUS}'.split(':'); bus=int(raw[-2],16); d,f=raw[-1].split('.'); print(f'PCI:{bus}:{int(d,16)}:{int(f)}')")
 RES_W="${DISPLAY_RES%x*}"
 RES_H="${DISPLAY_RES#*x}"
-echo "[boot] Generating /etc/X11/xorg.conf for ${BUS_DEC} (${RES_W}x${RES_H})..."
-
-cat > /etc/X11/xorg.conf <<EOF
+if find /usr/lib/xorg/modules/drivers -name "nvidia_drv.so" 2>/dev/null | grep -q nvidia_drv.so; then
+  RAW_BUS=$(nvidia-smi --query-gpu=pci.bus_id --format=csv,noheader | head -n1 | tr -d ' ')
+  BUS_DEC=$(python3 -c "raw='${RAW_BUS}'.split(':'); bus=int(raw[-2],16); d,f=raw[-1].split('.'); print(f'PCI:{bus}:{int(d,16)}:{int(f)}')")
+  echo "[boot] Starting native NVIDIA Xorg on :0 (${BUS_DEC}, ${RES_W}x${RES_H})..."
+  cat > /etc/X11/xorg.conf <<EOF
 Section "ServerLayout"
     Identifier     "Layout0"
     Screen      0  "Screen0" 0 0
     Option         "AutoAddDevices" "false"
     Option         "AutoEnableDevices" "false"
 EndSection
-
 Section "ServerFlags"
     Option         "DontVTSwitch" "true"
     Option         "AllowMouseOpenFail" "true"
     Option         "AutoAddGPU" "false"
 EndSection
-
 Section "Monitor"
     Identifier     "Monitor0"
     HorizSync       28.0 - 160.0
     VertRefresh     24.0 - 144.0
 EndSection
-
 Section "Device"
     Identifier     "Device0"
     Driver         "nvidia"
@@ -126,7 +123,6 @@ Section "Device"
     Option         "AllowEmptyInitialConfiguration" "true"
     Option         "HardDPMS" "false"
 EndSection
-
 Section "Screen"
     Identifier     "Screen0"
     Device         "Device0"
@@ -140,18 +136,26 @@ Section "Screen"
     EndSubSection
 EndSection
 EOF
+  Xorg :0 -config /etc/X11/xorg.conf -logfile /var/log/xorg/Xorg.0.log \
+    -ac -noreset -novtswitch -sharevts \
+    +extension GLX +extension RANDR +extension RENDER +extension XTEST \
+    >/var/log/xorg/stdout.log 2>&1 &
+  sleep 2
+fi
 
-Xorg :0 -config /etc/X11/xorg.conf -logfile /var/log/xorg/Xorg.0.log \
-  -ac -noreset -novtswitch -sharevts \
-  +extension GLX +extension RANDR +extension RENDER +extension XTEST \
-  >/var/log/xorg/stdout.log 2>&1 &
+if ! DISPLAY=:0 xdpyinfo >/dev/null 2>&1; then
+  echo "[boot] Host lacks nvidia_drv.so — starting Xvfb :0 (${RES_W}x${RES_H}x24) with NVIDIA EGL/Vulkan/NVENC..."
+  Xvfb :0 -screen 0 "${RES_W}x${RES_H}x24" -ac \
+    +extension GLX +extension RANDR +extension RENDER +extension XTEST \
+    >/var/log/xorg/xvfb.log 2>&1 &
+fi
 
 for _ in $(seq 1 20); do
   DISPLAY=:0 xdpyinfo >/dev/null 2>&1 && break
   sleep 0.5
 done
 DISPLAY=:0 xrandr --output DVI-D-0 --mode "${DISPLAY_RES}" 2>/dev/null || true
-echo "[boot] Xorg :0 ready."
+echo "[boot] Display :0 ready."
 
 # ---------------------------------------------------------------------------
 # 4. PulseAudio virtual sink + Lightweight KDE Plasma X11 (as dev)
