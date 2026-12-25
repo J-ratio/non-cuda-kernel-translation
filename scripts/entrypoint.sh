@@ -195,6 +195,19 @@ if [ -d "${WORKSPACE}/.workstation/steam-state/userdata" ]; then
 fi
 chown -R "${DEV_USER}:${DEV_USER}" "${DEV_HOME}/.local/share/Steam"
 
+# Restore Antigravity CLI (agy) auth & conversations if persisted
+if [ -f "${WORKSPACE}/.workstation/agy-state.tar.zst" ]; then
+  mkdir -p "${DEV_HOME}/.gemini"
+  zstd -dc "${WORKSPACE}/.workstation/agy-state.tar.zst" | tar -C "${DEV_HOME}/.gemini" -xf - 2>/dev/null || true
+  chown -R "${DEV_USER}:${DEV_USER}" "${DEV_HOME}/.gemini"
+fi
+
+# Restore Firefox profile if persisted
+if [ -f "${WORKSPACE}/.workstation/firefox-profile.tar.zst" ]; then
+  zstd -dc "${WORKSPACE}/.workstation/firefox-profile.tar.zst" | tar -C "${DEV_HOME}" -xf - 2>/dev/null || true
+  chown -R "${DEV_USER}:${DEV_USER}" "${DEV_HOME}/.mozilla"
+fi
+
 SUNSHINE_DIR="${DEV_HOME}/.config/sunshine"
 if [ -f "${WORKSPACE}/sunshine/sunshine.conf" ]; then
   cp -rf "${WORKSPACE}/sunshine/." "${SUNSHINE_DIR}/"

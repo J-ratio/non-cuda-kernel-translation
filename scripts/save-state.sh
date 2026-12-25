@@ -38,4 +38,28 @@ if [ -d "${STEAM_DIR}/userdata" ]; then
     cp -rf "${STEAM_DIR}/userdata/." "${WORKSPACE}/.workstation/steam-state/userdata/"
 fi
 
-echo "[save-state] Synced workstation state to ${WORKSPACE}."
+# 4. Antigravity CLI (agy) auth, settings, & conversations (packed as single .tar.zst for S3 FUSE efficiency)
+AGY_DIR="${DEV_HOME}/.gemini/antigravity-cli"
+if [ -d "${AGY_DIR}" ]; then
+  tar -C "${DEV_HOME}/.gemini" \
+    --exclude='antigravity-cli/builtin' \
+    --exclude='antigravity-cli/cache' \
+    --exclude='antigravity-cli/log' \
+    --exclude='antigravity-cli/crashes' \
+    --exclude='antigravity-cli/updater' \
+    -cf - antigravity-cli 2>/dev/null | zstd -T0 -3 -q -o "${WORKSPACE}/.workstation/agy-state.tar.zst.tmp" && \
+    mv -f "${WORKSPACE}/.workstation/agy-state.tar.zst.tmp" "${WORKSPACE}/.workstation/agy-state.tar.zst" || true
+fi
+
+# 5. Firefox profile (bookmarks, logins, extensions — skip cache2, packed as single .tar.zst)
+if [ -d "${DEV_HOME}/.mozilla" ]; then
+  tar -C "${DEV_HOME}" \
+    --exclude='.mozilla/firefox/*/cache2' \
+    --exclude='.mozilla/firefox/*/startupCache' \
+    --exclude='.mozilla/firefox/*/storage/temporary' \
+    --exclude='.mozilla/firefox/*/datareporting' \
+    -cf - .mozilla 2>/dev/null | zstd -T0 -3 -q -o "${WORKSPACE}/.workstation/firefox-profile.tar.zst.tmp" && \
+    mv -f "${WORKSPACE}/.workstation/firefox-profile.tar.zst.tmp" "${WORKSPACE}/.workstation/firefox-profile.tar.zst" || true
+fi
+
+echo "[save-state] Synced workstation state (Sunshine, NetBird, Steam, agy, Firefox) to ${WORKSPACE}."
